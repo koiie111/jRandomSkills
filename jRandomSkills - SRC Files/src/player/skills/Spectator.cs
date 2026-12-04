@@ -200,15 +200,7 @@ namespace src.player.skills
                 camera.Render = Color.FromArgb(1, 255, 255, 255);
                 Utilities.SetStateChanged(camera, "CBaseModelEntity", "m_clrRender");
 
-                CBaseEntity? target = pawn != null && pawn.IsValid ? pawn : null;
-                var entities = EntityManager.GetPlayerEntities(enemy.Key(), "empty_prop");
-
-                if (entities.Count > 0)
-                {
-                    var entity = Utilities.GetEntityFromIndex<CDynamicProp>((int)entities[0]);
-                    if (entity != null && entity.IsValid)
-                        target = entity;
-                }
+                CBaseEntity? target = (CBaseEntity?)EntityManager.FindEmptyProp(enemy.Key()) ?? pawn;
 
                 if (target == null || !target.IsValid) return;
                 camera.AcceptInput("SetParent", target, target, "!activator");

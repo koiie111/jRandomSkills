@@ -1197,7 +1197,6 @@
     "SoundVolume": 0.35,
     "HitSoundVolume": 0.35,
     "MaxDistance": 4096.0,
-    "FriendlyFire": true,
     "NeedsTeammates": false,
     "DisableOnFreezeTime": false,
     "DisableOnPistolRound": false,

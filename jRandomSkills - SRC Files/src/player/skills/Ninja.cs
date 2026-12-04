@@ -13,7 +13,7 @@ namespace src.player.skills
     {
         private static readonly List<CCSPlayerController> holderBuffer = [];
         private const Skills skillName = Skills.Ninja;
-        private static readonly ConcurrentDictionary<nint, float> invisibilityChanged = [];
+        private static readonly ConcurrentDictionary<uint, float> invisibilityChanged = [];
         private static readonly ConcurrentDictionary<uint, byte> invisiblePlayers = [];
         private const string bloodParticle = "particles/blood_impact/blood_impact_high.vpcf";
         private const string cameraViewModel = "models/sprays/spray_plane.vmdl";
@@ -58,8 +58,12 @@ namespace src.player.skills
         }
 
         public static void RevealOnDeath(uint playerIndex)
+            => ClearVisibility(playerIndex);
+
+        private static void ClearVisibility(uint playerKey)
         {
-            invisiblePlayers.TryRemove(playerIndex, out _);
+            invisibilityChanged.TryRemove(playerKey, out _);
+            invisiblePlayers.TryRemove(playerKey, out _);
         }
 
         public static void CheckTransmit([CastFrom(typeof(nint))] CCheckTransmitInfoList infoList)
@@ -69,34 +73,10 @@ namespace src.player.skills
             var bomb = PlayerManager.GetTickBomb();
             uint? bombOwnerIndex = bomb != null && bomb.IsValid ? bomb.OwnerEntity?.Index : null;
 
-            var hidden = SkillUtils.ResolveHiddenPawns(invisiblePlayers.Keys, bombOwnerIndex);
+            var hidden = SkillUtils.ResolveHiddenPawns(invisiblePlayers, bombOwnerIndex);
             if (hidden.Count == 0) return;
 
-            foreach (var (info, player) in infoList)
-            {
-                if (player == null || !player.IsValid || player.Team == CsTeam.Spectator) continue;
-
-                var targetHandle = player.Pawn.Value?.ObserverServices?.ObserverTarget.Value?.Handle ?? nint.Zero;
-
-                foreach (var target in hidden)
-                {
-                    if (target.Index == player.Key()) continue;
-                    if (player.Team == target.Team) continue;
-
-                    // Only the actively spectated pawn stays transmitted; hiding it breaks the camera.
-                    if (targetHandle != nint.Zero && target.Pawn.Handle == targetHandle) continue;
-
-                    if (info.TransmitEntities.Contains(target.PawnIndex))
-                        info.TransmitEntities.Remove(target.PawnIndex);
-
-                    SkillUtils.HideCarriedEntities(info, target);
-
-                    if (bomb == null || !target.HoldsBomb) continue;
-
-                    if (info.TransmitEntities.Contains(bomb.Index))
-                        info.TransmitEntities.Remove(bomb.Index);
-                }
-            }
+            SkillUtils.HidePlayers(infoList, hidden, bomb, onlyBombOwner: true);
         }
 
         public static void OnTick()
@@ -115,7 +95,7 @@ namespace src.player.skills
         {
             Event.EnableTransmit();
 
-            if (EntityManager.GetPlayerEntities(player.Key(), "empty_prop").Count == 0)
+            if (EntityManager.FindEmptyProp(player.Key()) == null)
                 CreatePlayerPosProp(player);
 
             SkillUtils.ForceFullUpdateToAll();
@@ -124,7 +104,7 @@ namespace src.player.skills
         public static void DisableSkill(CCSPlayerController player)
         {
             SkillUtils.SetPlayerInvisibility(player, 0);
-            invisiblePlayers.TryRemove(player.Key(), out _);
+            ClearVisibility(player.Key());
             EntityManager.DestroyPlayerEntities(player.Key());
         }
 
@@ -181,18 +161,18 @@ namespace src.player.skills
             if (!buttons.HasFlag(PlayerButtons.Moveleft) && !buttons.HasFlag(PlayerButtons.Moveright) && !buttons.HasFlag(PlayerButtons.Forward) && !buttons.HasFlag(PlayerButtons.Back) && flags.HasFlag(PlayerFlags.FL_ONGROUND))
                 percentInvisibility += SkillsInfo.GetValue<float>(skillName, "idlePercentInvisibility");
 
-            if (invisibilityChanged.TryGetValue(playerEvent.Handle, out float oldInvisibility))
-                if (percentInvisibility == oldInvisibility)
-                    return;
+            uint key = playerEvent.Key();
+            if (invisibilityChanged.TryGetValue(key, out float oldInvisibility) && percentInvisibility == oldInvisibility)
+                return;
 
-            invisibilityChanged.AddOrUpdate(playerEvent.Handle, percentInvisibility, (_, _) => percentInvisibility);
+            invisibilityChanged[key] = percentInvisibility;
 
             if (percentInvisibility > .9)
-                invisiblePlayers.TryAdd(playerEvent.Key(), 0);
+                invisiblePlayers.TryAdd(key, 0);
             else
             {
                 SkillUtils.SetPlayerInvisibility(playerEvent, percentInvisibility);
-                invisiblePlayers.TryRemove(playerEvent.Key(), out _);
+                invisiblePlayers.TryRemove(key, out _);
             }
         }
 

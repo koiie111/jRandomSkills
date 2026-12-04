@@ -35,7 +35,7 @@ namespace src.utils
         {
             public uint EntityIndex;
             public uint OwnerKey;
-            public uint HandleRaw;
+            public CDynamicProp? EmptyProp;
             public string EntityType;
         }
 
@@ -61,9 +61,15 @@ namespace src.utils
 
             bool alreadyTracked = trackedEntities.TryGetValue(entityIndex, out var previous);
 
-            uint handleRaw = 0;
-            try { handleRaw = Utilities.GetEntityFromIndex<CBaseEntity>((int)entityIndex)?.EntityHandle.Raw ?? 0; }
+            CBaseEntity? entity = null;
+            try
+            {
+                entity = entityType == "empty_prop"
+                    ? Utilities.GetEntityFromIndex<CDynamicProp>((int)entityIndex)
+                    : Utilities.GetEntityFromIndex<CBaseEntity>((int)entityIndex);
+            }
             catch { }
+            uint handleRaw = entity?.EntityHandle.Raw ?? 0;
             if (handleRaw != 0) knownHandles[entityIndex] = handleRaw;
 
             if (alreadyTracked && previous.OwnerKey != ownerKey)
@@ -74,7 +80,7 @@ namespace src.utils
             {
                 EntityIndex = entityIndex,
                 OwnerKey = ownerKey,
-                HandleRaw = handleRaw,
+                EmptyProp = entity as CDynamicProp,
                 EntityType = entityType
             };
 
@@ -113,6 +119,18 @@ namespace src.utils
                 if (string.IsNullOrEmpty(entityType) || (trackedEntities.TryGetValue(entityIndex, out var data) && data.EntityType == entityType))
                     result.Add(entityIndex);
             return result;
+        }
+
+        internal static CDynamicProp? FindEmptyProp(uint ownerKey)
+        {
+            if (!byOwner.TryGetValue(ownerKey, out var owned)) return null;
+
+            // IsValid resolves the original full handle, even after the engine reuses the index.
+            foreach (uint index in owned)
+                if (trackedEntities.TryGetValue(index, out var data) && data.EmptyProp is { IsValid: true } prop)
+                    return prop;
+
+            return null;
         }
 
         public static int GetTrackedCount(uint ownerKey) => GetPlayerEntities(ownerKey).Count;

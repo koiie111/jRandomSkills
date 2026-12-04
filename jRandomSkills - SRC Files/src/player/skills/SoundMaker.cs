@@ -59,16 +59,16 @@ namespace src.player.skills
             if (entityIndex == 0) return;
 
             CCSPlayerController? emitter = null;
-            foreach (var p in PlayerManager.GetTickPlayers().Where(p => p != null && p.IsValid))
+            foreach (var p in PlayerManager.GetTickPlayers())
             {
+                if (p == null || !p.IsValid) continue;
                 if (p.PlayerPawn.Value?.Index == entityIndex)
                 {
                     emitter = p;
                     break;
                 }
 
-                var entities = EntityManager.GetPlayerEntities(p.Key(), "empty_prop");
-                if (entities.Count > 0 && entities[0] == entityIndex)
+                if (EntityManager.FindEmptyProp(p.Key())?.Index == entityIndex)
                 {
                     emitter = p;
                     break;
@@ -114,16 +114,14 @@ namespace src.player.skills
             {
                 if (!CanEmit(player, out var pawn)) continue;
 
-                var entities = EntityManager.GetPlayerEntities(player.Key(), "empty_prop");
-
-                if (entities.Count == 0)
+                var entity = EntityManager.FindEmptyProp(player.Key());
+                if (entity == null)
                 {
                     pawn!.EmitSound(soundEventName, volume: volume);
                     continue;
                 }
 
-                var entity = Utilities.GetEntityFromIndex<CDynamicProp>((int)entities[0]);
-                if (entity == null || !entity.IsValid || IsAtWorldOrigin(entity.AbsOrigin)) continue;
+                if (IsAtWorldOrigin(entity.AbsOrigin)) continue;
 
                 entity.EmitSound(soundEventName, volume: volume);
             }

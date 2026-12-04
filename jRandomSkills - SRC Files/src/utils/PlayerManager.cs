@@ -209,16 +209,19 @@ namespace src.utils
             {
                 cachedKeyMapTick = tick;
                 controllerByKey.Clear();
-                foreach (var player in GetTickPlayers())
-                    if (player != null && player.IsValid)
-                        controllerByKey[player.Key()] = player;
             }
 
-            if (controllerByKey.TryGetValue(playerKey, out var cached) && cached.IsValid)
+            if (controllerByKey.TryGetValue(playerKey, out var cached) &&
+                cached.IsValid && cached.Key() == playerKey)
                 return cached;
 
+            // Resolve only the controllers requested this tick. HUD and skill scans
+            // still use the independently cached connected-player list.
             var controller = new CHandle<CCSPlayerController>(playerKey).Value;
-            return controller != null && controller.IsValid ? controller : null;
+            if (controller is not { IsValid: true }) return null;
+
+            controllerByKey[playerKey] = controller;
+            return controller;
         }
 
         public static CCSPlayerController? GetPlayerEvent(CCSPlayerController? player)
