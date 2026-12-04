@@ -251,7 +251,7 @@
   "jumpingjack": "Pajacyk",
   "jumpingjack_desc": "Skakanie przywraca zdrowie",
   "killerflash": "Zabójczy Flash",
-  "killerflash_desc": "Każdy całkowicie oślepiony twoim granatem umiera (również ty)",
+  "killerflash_desc": "Wrogowie całkowicie oślepieni twoim granatem błyskowym giną. Twój własny granat może też cię zabić. Sojusznicy zostają tylko oślepieni.",
   "knockback": "Odrzut",
   "knockback_desc": "Strzelanie w powietrzu odpycha Cię do tyłu",
   "lastgasp": "Ostatnie Tchnienie",

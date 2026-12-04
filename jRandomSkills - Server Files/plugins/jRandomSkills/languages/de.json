@@ -251,7 +251,7 @@
   "jumpingjack": "Jumping Jack",
   "jumpingjack_desc": "Durch Springen wird die Gesundheit wiederhergestellt",
   "killerflash": "Killer Flash",
-  "killerflash_desc": "Jeder, der durch deine Blendgranate vollständig geblendet wird, stirbt (einschließlich dir selbst)",
+  "killerflash_desc": "Gegner, die deine Blendgranate vollständig blendet, sterben. Deine eigene Blendgranate kann auch dich töten. Teammitglieder werden nur geblendet.",
   "knockback": "Rückstoß",
   "knockback_desc": "Schießen in der Luft stößt dich nach hinten",
   "lastgasp": "Letzter Atemzug",
