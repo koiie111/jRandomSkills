@@ -38,7 +38,7 @@ namespace src.player.skills
             if (playerInfo?.Skill != skillName) return;
 
             Event.EnableTransmit();
-            if (EntityManager.GetPlayerEntities(player.Key(), "empty_prop").Count == 0)
+            if (EntityManager.FindFirstPlayerEntity(player.Key(), "empty_prop") == null)
                 CreatePlayerPosProp(player);
         }
 
@@ -72,7 +72,7 @@ namespace src.player.skills
             {
                 var bomb = PlayerManager.GetTickBomb();
                 // CheckTransmit hides the model but the radar blip comes from spotted state, so clear it every tick.
-                foreach (var key in invisiblePlayers.Keys)
+                foreach (var (key, _) in invisiblePlayers)
                 {
                     var player = PlayerManager.GetController(key);
                     if (player != null)
@@ -96,34 +96,10 @@ namespace src.player.skills
 
             var bomb = PlayerManager.GetTickBomb();
 
-            var hidden = SkillUtils.ResolveHiddenPawns(invisiblePlayers.Keys, null);
+            var hidden = SkillUtils.ResolveHiddenPawns(invisiblePlayers, null);
             if (hidden.Count == 0) return;
 
-            foreach (var (info, player) in infoList)
-            {
-                if (player == null || !player.IsValid || player.Team == CsTeam.Spectator) continue;
-
-                var targetHandle = player.Pawn.Value?.ObserverServices?.ObserverTarget.Value?.Handle ?? nint.Zero;
-
-                foreach (var target in hidden)
-                {
-                    if (target.Index == player.Key()) continue;
-                    if (player.Team == target.Team) continue;
-
-                    // Only the actively spectated pawn stays transmitted; hiding it breaks the camera.
-                    if (targetHandle != nint.Zero && target.Pawn.Handle == targetHandle) continue;
-
-                    if (info.TransmitEntities.Contains(target.PawnIndex))
-                        info.TransmitEntities.Remove(target.PawnIndex);
-
-                    SkillUtils.HideCarriedEntities(info, target);
-
-                    if (bomb == null) continue;
-
-                    if (info.TransmitEntities.Contains(bomb.Index))
-                        info.TransmitEntities.Remove(bomb.Index);
-                }
-            }
+            SkillUtils.HidePlayers(infoList, hidden, bomb, onlyBombOwner: false);
         }
 
         public static void EnableSkill(CCSPlayerController player)
@@ -135,7 +111,7 @@ namespace src.player.skills
 
             if (playerPawn == null || !playerPawn.IsValid) return;
 
-            if (EntityManager.GetPlayerEntities(player.Key(), "empty_prop").Count == 0)
+            if (EntityManager.FindFirstPlayerEntity(player.Key(), "empty_prop") == null)
                 CreatePlayerPosProp(player);
 
             if (playerPawn.WeaponServices == null || playerPawn.WeaponServices.ActiveWeapon == null || !playerPawn.WeaponServices.ActiveWeapon.IsValid) return;

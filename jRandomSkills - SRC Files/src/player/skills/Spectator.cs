@@ -201,11 +201,9 @@ namespace src.player.skills
                 Utilities.SetStateChanged(camera, "CBaseModelEntity", "m_clrRender");
 
                 CBaseEntity? target = pawn != null && pawn.IsValid ? pawn : null;
-                var entities = EntityManager.GetPlayerEntities(enemy.Key(), "empty_prop");
-
-                if (entities.Count > 0)
+                if (EntityManager.FindFirstPlayerEntity(enemy.Key(), "empty_prop") is uint index)
                 {
-                    var entity = Utilities.GetEntityFromIndex<CDynamicProp>((int)entities[0]);
+                    var entity = EntityManager.ResolveTrackedEntity<CDynamicProp>(index);
                     if (entity != null && entity.IsValid)
                         target = entity;
                 }

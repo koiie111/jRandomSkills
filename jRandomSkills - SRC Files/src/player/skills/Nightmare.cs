@@ -151,11 +151,11 @@ namespace src.player.skills
             {
                 if (viewer == null || !viewer.IsValid) continue;
 
+                uint viewerKey = viewer.Key();
                 foreach (var kvp in targetVolumes)
                 {
-                    if (kvp.Key == viewer.Key()) continue;
-                    if (info.TransmitEntities.Contains(kvp.Value))
-                        info.TransmitEntities.Remove(kvp.Value);
+                    if (kvp.Key == viewerKey) continue;
+                    info.TransmitEntities.Remove(kvp.Value);
                 }
             }
         }

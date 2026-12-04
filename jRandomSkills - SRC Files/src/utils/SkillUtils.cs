@@ -160,15 +160,19 @@ namespace src.utils
             string? itemString = EnumUtils.GetEnumMemberAttributeValue(item);
             if (string.IsNullOrWhiteSpace(itemString)) return;
 
-            if (player == null || !player.IsValid || player.PlayerPawn.Value == null || !player.PlayerPawn.Value.IsValid) return;
-            if (player.PlayerPawn.Value.WeaponServices == null) return;
+            if (player is not { IsValid: true } ||
+                player.PlayerPawn.Value is not { IsValid: true, WeaponServices: { } weapons }) return;
 
-            var exists = player.PlayerPawn.Value.WeaponServices.MyWeapons
-                .FirstOrDefault(w => w != null && w.IsValid && w.Value != null && w.Value.IsValid && w.Value.DesignerName == itemString);
+            if (existValidator)
+            {
+                foreach (var handle in weapons.MyWeapons)
+                    if (handle is { IsValid: true } &&
+                        handle.Value is { IsValid: true } weapon && weapon.DesignerName == itemString)
+                        return;
+            }
 
-            if (exists == null || !existValidator)
-                for (int i = 0; i < count; i++)
-                    player.GiveNamedItem(item);
+            for (int i = 0; i < count; i++)
+                player.GiveNamedItem(item);
         }
 
         public static double GetDistance(Vector vector1, Vector vector2)
@@ -861,24 +865,61 @@ namespace src.utils
         {
             hiddenBuffer.Clear();
             int tick = Server.TickCount;
+            foreach (uint playerKey in playerKeys)
+                AddHiddenPawn(playerKey, bombOwnerIndex, tick);
+            return hiddenBuffer;
+        }
 
-            foreach (var playerKey in playerKeys)
+        internal static List<HiddenPawn> ResolveHiddenPawns(ConcurrentDictionary<uint, byte> players, uint? bombOwnerIndex)
+        {
+            hiddenBuffer.Clear();
+            int tick = Server.TickCount;
+            foreach (var (playerKey, _) in players)
+                AddHiddenPawn(playerKey, bombOwnerIndex, tick);
+            return hiddenBuffer;
+        }
+
+        private static void AddHiddenPawn(uint playerKey, uint? bombOwnerIndex, int tick)
+        {
+            if (!hiddenCache.TryGetValue(playerKey, out var entry) || tick - entry.Tick >= HiddenRefreshTicks || tick < entry.Tick || !entry.Pawn.IsValid)
             {
-                if (!hiddenCache.TryGetValue(playerKey, out var entry) || tick - entry.Tick >= HiddenRefreshTicks || tick < entry.Tick || !entry.Pawn.IsValid)
+                entry = ResolveHiddenEntry(playerKey, tick);
+                if (entry == null)
                 {
-                    entry = ResolveHiddenEntry(playerKey, tick);
-                    if (entry == null)
-                    {
-                        hiddenCache.Remove(playerKey);
-                        continue;
-                    }
-                    hiddenCache[playerKey] = entry;
+                    hiddenCache.Remove(playerKey);
+                    return;
                 }
-
-                hiddenBuffer.Add(new HiddenPawn(entry.Key, entry.Team, entry.Pawn, entry.PawnIndex, bombOwnerIndex == entry.PawnIndex || bombOwnerIndex == entry.ControllerIndex, entry.Carried));
+                hiddenCache[playerKey] = entry;
             }
 
-            return hiddenBuffer;
+            hiddenBuffer.Add(new HiddenPawn(entry.Key, entry.Team, entry.Pawn, entry.PawnIndex, bombOwnerIndex == entry.PawnIndex || bombOwnerIndex == entry.ControllerIndex, entry.Carried));
+        }
+
+        internal static void HidePlayers(CCheckTransmitInfoList infoList, List<HiddenPawn> hidden, CC4? bomb, bool onlyBombOwner)
+        {
+            uint? bombIndex = bomb?.Index;
+            int count = infoList.Count;
+            for (int i = 0; i < count; i++)
+            {
+                var (info, player) = infoList[i];
+                if (player is not { IsValid: true }) continue;
+                var team = player.Team;
+                if (team == CsTeam.Spectator) continue;
+
+                uint playerKey = player.Key();
+                var observerTarget = player.Pawn.Value?.ObserverServices?.ObserverTarget.Value?.Handle ?? nint.Zero;
+                foreach (var target in hidden)
+                {
+                    if (target.Index == playerKey || target.Team == team) continue;
+                    // The pawn being spectated must stay transmitted for the camera.
+                    if (observerTarget != nint.Zero && target.Pawn.Handle == observerTarget) continue;
+
+                    info.TransmitEntities.Remove(target.PawnIndex);
+                    HideCarriedEntities(info, target);
+                    if (bombIndex is uint index && (!onlyBombOwner || target.HoldsBomb))
+                        info.TransmitEntities.Remove(index);
+                }
+            }
         }
 
         private static HiddenCacheEntry? ResolveHiddenEntry(uint playerKey, int tick)
@@ -930,23 +971,26 @@ namespace src.utils
         {
             if (pawn == null || !pawn.IsValid) return;
 
-            var props = EntityManager.GetPlayerEntities(ownerKey, "empty_prop");
-            if (props.Count == 0) return;
-
-            var prop = Utilities.GetEntityFromIndex<CDynamicProp>((int)props[0]);
-            if (prop == null || !prop.IsValid) return;
+            if (EntityManager.FindFirstPlayerEntity(ownerKey, "empty_prop") is not uint index) return;
+            var prop = EntityManager.ResolveTrackedEntity<CDynamicProp>(index);
+            if (prop == null) return;
 
             var origin = pawn.AbsOrigin;
             if (origin == null) return;
 
-            prop.Teleport(new Vector(origin.X, origin.Y, origin.Z + 30), new QAngle(0, pawn.V_angle.Y, 0), null);
+            float x = origin.X, y = origin.Y, z = origin.Z + 30;
+            float yaw = pawn.V_angle.Y;
+            if (prop.AbsOrigin is { } current && current.X == x && current.Y == y && current.Z == z &&
+                prop.AbsRotation is { } rotation && rotation.X == 0 && rotation.Y == yaw && rotation.Z == 0)
+                return;
+
+            prop.Teleport(new Vector(x, y, z), new QAngle(0, yaw, 0), null);
         }
 
         public static void HideCarriedEntities(CCheckTransmitInfo info, in HiddenPawn target)
         {
             foreach (var index in target.CarriedIndexes)
-                if (info.TransmitEntities.Contains(index))
-                    info.TransmitEntities.Remove(index);
+                info.TransmitEntities.Remove(index);
         }
 
         public static void ResetPrintHTML(CCSPlayerController? player)

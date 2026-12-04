@@ -69,34 +69,10 @@ namespace src.player.skills
             var bomb = PlayerManager.GetTickBomb();
             uint? bombOwnerIndex = bomb != null && bomb.IsValid ? bomb.OwnerEntity?.Index : null;
 
-            var hidden = SkillUtils.ResolveHiddenPawns(invisiblePlayers.Keys, bombOwnerIndex);
+            var hidden = SkillUtils.ResolveHiddenPawns(invisiblePlayers, bombOwnerIndex);
             if (hidden.Count == 0) return;
 
-            foreach (var (info, player) in infoList)
-            {
-                if (player == null || !player.IsValid || player.Team == CsTeam.Spectator) continue;
-
-                var targetHandle = player.Pawn.Value?.ObserverServices?.ObserverTarget.Value?.Handle ?? nint.Zero;
-
-                foreach (var target in hidden)
-                {
-                    if (target.Index == player.Key()) continue;
-                    if (player.Team == target.Team) continue;
-
-                    // Only the actively spectated pawn stays transmitted; hiding it breaks the camera.
-                    if (targetHandle != nint.Zero && target.Pawn.Handle == targetHandle) continue;
-
-                    if (info.TransmitEntities.Contains(target.PawnIndex))
-                        info.TransmitEntities.Remove(target.PawnIndex);
-
-                    SkillUtils.HideCarriedEntities(info, target);
-
-                    if (bomb == null || !target.HoldsBomb) continue;
-
-                    if (info.TransmitEntities.Contains(bomb.Index))
-                        info.TransmitEntities.Remove(bomb.Index);
-                }
-            }
+            SkillUtils.HidePlayers(infoList, hidden, bomb, onlyBombOwner: true);
         }
 
         public static void OnTick()
@@ -115,7 +91,7 @@ namespace src.player.skills
         {
             Event.EnableTransmit();
 
-            if (EntityManager.GetPlayerEntities(player.Key(), "empty_prop").Count == 0)
+            if (EntityManager.FindFirstPlayerEntity(player.Key(), "empty_prop") == null)
                 CreatePlayerPosProp(player);
 
             SkillUtils.ForceFullUpdateToAll();

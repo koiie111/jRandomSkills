@@ -115,6 +115,25 @@ namespace src.utils
             return result;
         }
 
+        internal static uint? FindFirstPlayerEntity(uint ownerKey, string entityType)
+        {
+            if (!byOwner.TryGetValue(ownerKey, out var owned)) return null;
+
+            foreach (uint index in owned)
+                if (trackedEntities.TryGetValue(index, out var data) && data.EntityType == entityType)
+                    return index;
+
+            return null;
+        }
+
+        internal static T? ResolveTrackedEntity<T>(uint index) where T : CBaseEntity
+        {
+            if (!trackedEntities.TryGetValue(index, out var data) || data.HandleRaw == 0) return null;
+
+            var entity = new CHandle<T>(data.HandleRaw).Value;
+            return entity is { IsValid: true } && entity.EntityHandle.Raw == data.HandleRaw ? entity : null;
+        }
+
         public static int GetTrackedCount(uint ownerKey) => GetPlayerEntities(ownerKey).Count;
 
         public static uint? GetEntityOwner(uint entityIndex)

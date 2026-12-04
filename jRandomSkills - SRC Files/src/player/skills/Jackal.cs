@@ -118,11 +118,10 @@ namespace src.player.skills
             activeTrails[player.Key()] = relay.Index;
 
             CBaseEntity target = playerPawn;
-            var entities = EntityManager.GetPlayerEntities(player.Key(), "empty_prop");
-
-            if (entities.Count > 0)
+            uint? emptyPropIndex = EntityManager.FindFirstPlayerEntity(player.Key(), "empty_prop");
+            if (emptyPropIndex is uint index)
             {
-                var entity = Utilities.GetEntityFromIndex<CDynamicProp>((int)entities[0]);
+                var entity = EntityManager.ResolveTrackedEntity<CDynamicProp>(index);
                 if (entity != null && entity.IsValid)
                     target = entity;
             }
@@ -136,7 +135,7 @@ namespace src.player.skills
             if (particle != null && particle.IsValid && target.AbsOrigin != null)
             {
                 Vector pos = new(target.AbsOrigin.X, target.AbsOrigin.Y, target.AbsOrigin.Z);
-                if (entities.Count > 0) pos.Z -= 30;
+                if (emptyPropIndex.HasValue) pos.Z -= 30;
 
                 particle.Teleport(pos);
                 particle.AcceptInput("SetParent", relay, particle, "!activator");
