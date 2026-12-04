@@ -13,7 +13,7 @@ namespace src.player.skills
     {
         private static readonly List<CCSPlayerController> holderBuffer = [];
         private const Skills skillName = Skills.Ninja;
-        private static readonly ConcurrentDictionary<nint, float> invisibilityChanged = [];
+        private static readonly ConcurrentDictionary<uint, float> invisibilityChanged = [];
         private static readonly ConcurrentDictionary<uint, byte> invisiblePlayers = [];
         private const string bloodParticle = "particles/blood_impact/blood_impact_high.vpcf";
         private const string cameraViewModel = "models/sprays/spray_plane.vmdl";
@@ -58,8 +58,12 @@ namespace src.player.skills
         }
 
         public static void RevealOnDeath(uint playerIndex)
+            => ClearVisibility(playerIndex);
+
+        private static void ClearVisibility(uint playerKey)
         {
-            invisiblePlayers.TryRemove(playerIndex, out _);
+            invisibilityChanged.TryRemove(playerKey, out _);
+            invisiblePlayers.TryRemove(playerKey, out _);
         }
 
         public static void CheckTransmit([CastFrom(typeof(nint))] CCheckTransmitInfoList infoList)
@@ -100,7 +104,7 @@ namespace src.player.skills
         public static void DisableSkill(CCSPlayerController player)
         {
             SkillUtils.SetPlayerInvisibility(player, 0);
-            invisiblePlayers.TryRemove(player.Key(), out _);
+            ClearVisibility(player.Key());
             EntityManager.DestroyPlayerEntities(player.Key());
         }
 
@@ -157,18 +161,18 @@ namespace src.player.skills
             if (!buttons.HasFlag(PlayerButtons.Moveleft) && !buttons.HasFlag(PlayerButtons.Moveright) && !buttons.HasFlag(PlayerButtons.Forward) && !buttons.HasFlag(PlayerButtons.Back) && flags.HasFlag(PlayerFlags.FL_ONGROUND))
                 percentInvisibility += SkillsInfo.GetValue<float>(skillName, "idlePercentInvisibility");
 
-            if (invisibilityChanged.TryGetValue(playerEvent.Handle, out float oldInvisibility))
-                if (percentInvisibility == oldInvisibility)
-                    return;
+            uint key = playerEvent.Key();
+            if (invisibilityChanged.TryGetValue(key, out float oldInvisibility) && percentInvisibility == oldInvisibility)
+                return;
 
-            invisibilityChanged.AddOrUpdate(playerEvent.Handle, percentInvisibility, (_, _) => percentInvisibility);
+            invisibilityChanged[key] = percentInvisibility;
 
             if (percentInvisibility > .9)
-                invisiblePlayers.TryAdd(playerEvent.Key(), 0);
+                invisiblePlayers.TryAdd(key, 0);
             else
             {
                 SkillUtils.SetPlayerInvisibility(playerEvent, percentInvisibility);
-                invisiblePlayers.TryRemove(playerEvent.Key(), out _);
+                invisiblePlayers.TryRemove(key, out _);
             }
         }
 
