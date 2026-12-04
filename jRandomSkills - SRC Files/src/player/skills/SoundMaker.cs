@@ -68,7 +68,7 @@ namespace src.player.skills
                     break;
                 }
 
-                if (EntityManager.FindFirstPlayerEntity(p.Key(), "empty_prop") == entityIndex)
+                if (EntityManager.FindEmptyProp(p.Key())?.Index == entityIndex)
                 {
                     emitter = p;
                     break;
@@ -114,14 +114,14 @@ namespace src.player.skills
             {
                 if (!CanEmit(player, out var pawn)) continue;
 
-                if (EntityManager.FindFirstPlayerEntity(player.Key(), "empty_prop") is not uint index)
+                var entity = EntityManager.FindEmptyProp(player.Key());
+                if (entity == null)
                 {
                     pawn!.EmitSound(soundEventName, volume: volume);
                     continue;
                 }
 
-                var entity = EntityManager.ResolveTrackedEntity<CDynamicProp>(index);
-                if (entity == null || !entity.IsValid || IsAtWorldOrigin(entity.AbsOrigin)) continue;
+                if (IsAtWorldOrigin(entity.AbsOrigin)) continue;
 
                 entity.EmitSound(soundEventName, volume: volume);
             }

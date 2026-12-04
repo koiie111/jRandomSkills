@@ -38,7 +38,7 @@ namespace src.player.skills
             if (playerInfo?.Skill != skillName) return;
 
             Event.EnableTransmit();
-            if (EntityManager.FindFirstPlayerEntity(player.Key(), "empty_prop") == null)
+            if (EntityManager.FindEmptyProp(player.Key()) == null)
                 CreatePlayerPosProp(player);
         }
 
@@ -111,7 +111,7 @@ namespace src.player.skills
 
             if (playerPawn == null || !playerPawn.IsValid) return;
 
-            if (EntityManager.FindFirstPlayerEntity(player.Key(), "empty_prop") == null)
+            if (EntityManager.FindEmptyProp(player.Key()) == null)
                 CreatePlayerPosProp(player);
 
             if (playerPawn.WeaponServices == null || playerPawn.WeaponServices.ActiveWeapon == null || !playerPawn.WeaponServices.ActiveWeapon.IsValid) return;

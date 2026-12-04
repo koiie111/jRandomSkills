@@ -117,14 +117,8 @@ namespace src.player.skills
             // Register before parenting so the trail is filtered from its first snapshot.
             activeTrails[player.Key()] = relay.Index;
 
-            CBaseEntity target = playerPawn;
-            uint? emptyPropIndex = EntityManager.FindFirstPlayerEntity(player.Key(), "empty_prop");
-            if (emptyPropIndex is uint index)
-            {
-                var entity = EntityManager.ResolveTrackedEntity<CDynamicProp>(index);
-                if (entity != null && entity.IsValid)
-                    target = entity;
-            }
+            var emptyProp = EntityManager.FindEmptyProp(player.Key());
+            CBaseEntity target = (CBaseEntity?)emptyProp ?? playerPawn;
 
             relay.AcceptInput("SetParent", target, relay, "!activator");
 
@@ -135,7 +129,7 @@ namespace src.player.skills
             if (particle != null && particle.IsValid && target.AbsOrigin != null)
             {
                 Vector pos = new(target.AbsOrigin.X, target.AbsOrigin.Y, target.AbsOrigin.Z);
-                if (emptyPropIndex.HasValue) pos.Z -= 30;
+                if (emptyProp != null) pos.Z -= 30;
 
                 particle.Teleport(pos);
                 particle.AcceptInput("SetParent", relay, particle, "!activator");

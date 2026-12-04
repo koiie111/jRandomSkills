@@ -91,7 +91,7 @@ namespace src.player.skills
         {
             Event.EnableTransmit();
 
-            if (EntityManager.FindFirstPlayerEntity(player.Key(), "empty_prop") == null)
+            if (EntityManager.FindEmptyProp(player.Key()) == null)
                 CreatePlayerPosProp(player);
 
             SkillUtils.ForceFullUpdateToAll();

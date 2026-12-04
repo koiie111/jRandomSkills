@@ -971,9 +971,7 @@ namespace src.utils
         {
             if (pawn == null || !pawn.IsValid) return;
 
-            if (EntityManager.FindFirstPlayerEntity(ownerKey, "empty_prop") is not uint index) return;
-            var prop = EntityManager.ResolveTrackedEntity<CDynamicProp>(index);
-            if (prop == null) return;
+            if (EntityManager.FindEmptyProp(ownerKey) is not { } prop) return;
 
             var origin = pawn.AbsOrigin;
             if (origin == null) return;

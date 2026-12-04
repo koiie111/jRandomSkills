@@ -85,7 +85,7 @@ namespace src.player.skills
             SkillUtils.SetPlayerInvisibility(player, .5f);
             invisiblePlayers.TryAdd(player.Key(), 0);
 
-            if (EntityManager.FindFirstPlayerEntity(player.Key(), "empty_prop") == null)
+            if (EntityManager.FindEmptyProp(player.Key()) == null)
                 CreatePlayerPosProp(player);
 
             SkillUtils.ForceFullUpdateToAll();
