@@ -251,7 +251,7 @@
   "jumpingjack": "Sauteur",
   "jumpingjack_desc": "Sauter vous rend de la vie",
   "killerflash": "Flash Mortel",
-  "killerflash_desc": "Toute personne totalement aveuglée par votre flashbang meurt (y compris vous)",
+  "killerflash_desc": "Les ennemis totalement aveuglés par votre grenade flash meurent. Votre propre grenade flash peut aussi vous tuer. Vos alliés sont seulement aveuglés.",
   "knockback": "Repoussement",
   "knockback_desc": "Tirer dans les airs vous repousse vers l'arrière",
   "lastgasp": "Dernier souffle",

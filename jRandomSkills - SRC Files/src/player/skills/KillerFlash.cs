@@ -27,7 +27,11 @@ namespace src.player.skills
             var playerInfo = PlayerManager.GetPlayer(player);
             var attackerInfo = PlayerManager.GetPlayer(attacker);
 
-            if (!SkillsInfo.GetValue<bool>(skillName, "friendlyFire") && player!.Team == attacker!.Team) return;
+            if (player!.Team == attacker!.Team)
+            {
+                if (player.Handle != attacker.Handle || !SkillsInfo.GetValue<bool>(skillName, "friendlyFire"))
+                    return;
+            }
 
             if (attackerInfo?.Skill == skillName && playerInfo?.Skill != Skills.AntyFlash && player!.PlayerPawn.Value!.FlashDuration >= SkillsInfo.GetValue<float>(skillName, "flashDuration"))
                 SkillUtils.TakeHealth(player.PlayerPawn.Value, 9999, attacker, KillfeedIcons.Flashbang);

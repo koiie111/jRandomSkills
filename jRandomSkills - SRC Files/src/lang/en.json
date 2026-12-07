@@ -280,7 +280,7 @@
   "jumpingjack": "Jumping Jack",
   "jumpingjack_desc": "Jumping restores health",
   "killerflash": "Killer Flash",
-  "killerflash_desc": "Anyone fully blinded by your flashbang dies (including you)",
+  "killerflash_desc": "Enemies fully blinded by your flashbang die. Your own flashbang can also kill you. Teammates are only blinded.",
   "knockback": "Knockback",
   "knockback_desc": "Firing while airborne pushes you backwards",
   "lastgasp": "Last Gasp",
