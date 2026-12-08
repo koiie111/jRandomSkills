@@ -255,7 +255,7 @@ namespace src.utils
                 LanguageSystem = new LanguageSystem
                 {
                     DefaultLangCode = "en",
-                    DisableGeoLite = false,
+                    DisableGeoLite = true,
                     LanguageInfos =
                     [
                         new LanguageInfo("ZH, CN, TW, HK, MO, SG", "zh"),
