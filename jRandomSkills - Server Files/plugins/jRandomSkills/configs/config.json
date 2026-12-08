@@ -87,7 +87,7 @@
   },
   "LanguageSystem": {
     "DefaultLangCode": "en",
-    "DisableGeoLite": false,
+    "DisableGeoLite": true,
     "LanguageInfos": [
       {
         "IsoCodes": "ZH, CN, TW, HK, MO, SG",
