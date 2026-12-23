@@ -21,6 +21,7 @@ public sealed class TrashCan : ISkill
         public readonly float KickDistance = kickDistance;
         public readonly float RattleDistance = rattleDistance;
         public readonly float Until = Server.CurrentTime + 6;
+        public bool Kicked;
         public float X, Y, Travel;
     }
     private static readonly Dictionary<uint, Disguise> Active = [];
@@ -31,7 +32,6 @@ public sealed class TrashCan : ISkill
     {
         SkillPackPlayers.Register(Skill);
         jRandomSkills.Instance.AddToManifest(Model);
-        jRandomSkills.Instance.RegisterListener<Listeners.OnPlayerButtonsChanged>(OnButtonsChanged);
     }
 
     public static void UseSkill(CCSPlayerController player)
@@ -49,6 +49,9 @@ public sealed class TrashCan : ISkill
         {
             X = pos.X, Y = pos.Y
         };
+        Event.EnableTransmit();
+        if (Active.Count == 0)
+            jRandomSkills.Instance.RegisterListener<Listeners.OnPlayerButtonsChanged>(OnButtonsChanged);
         pawn.Render = Color.Transparent;
         Utilities.SetStateChanged(pawn, "CBaseModelEntity", "m_clrRender");
         Active.Add(key, disguise);
@@ -79,15 +82,14 @@ public sealed class TrashCan : ISkill
         float now = Server.CurrentTime;
         foreach (var (key, disguise) in Active)
         {
-            if (now >= disguise.Until || !disguise.Prop.IsValid ||
-                SkillPackPlayers.LivePawn(disguise.Owner) is not { AbsOrigin: { } position } current ||
-                current.EntityHandle.Raw != disguise.Pawn.EntityHandle.Raw)
+            if (disguise.Kicked || now >= disguise.Until || !disguise.Prop.IsValid ||
+                !SkillPackPlayers.IsCurrentLivePawn(disguise.Owner, disguise.Pawn))
             {
                 StopKeys.Add(key);
                 continue;
             }
             RefreshSpeed(disguise);
-            if (Server.TickCount % 2 != 0) continue;
+            if (Server.TickCount % 2 != 0 || disguise.Pawn.AbsOrigin is not { } position) continue;
             float dx = position.X - disguise.X, dy = position.Y - disguise.Y;
             if (disguise.Prop.AbsOrigin is not { } propPosition ||
                 GameplayAim.DistanceSquared(propPosition, position.X, position.Y, position.Z) > .25f)
@@ -133,7 +135,8 @@ public sealed class TrashCan : ISkill
         // The visual prop has no solid collision. Trace to its visible bounds before revealing it.
         if (GameplayAim.Trace(player, nearest + .5f) is not { IsAllSolid: false } trace ||
             (trace.DidHit && GameplayAim.HitPlayer(trace)?.Key() != targetKey)) return;
-        Stop(targetKey);
+        // Stop on the next tick so we never unregister the listener inside its own callback.
+        Active[targetKey].Kicked = true;
     }
 
     private static bool IntersectAxis(float eye, float direction, float min, float max, ref float enter, ref float exit)
@@ -156,7 +159,7 @@ public sealed class TrashCan : ISkill
 
     public static void CheckTransmit(CCheckTransmitInfoList list)
     {
-        if (Active.Count == 0) return;
+        if (Active.Count == 0 || list.Count == 0) return;
         Span<uint> carried = stackalloc uint[32];
         foreach (var disguise in Active.Values)
         {
@@ -175,10 +178,15 @@ public sealed class TrashCan : ISkill
             }
 
             int ownerSlot = disguise.Owner.Slot;
-            foreach (var (info, viewer) in list)
+            uint pawnIndex = disguise.Pawn.Index;
+            for (int j = 0; j < list.Count; ++j)
             {
-                if (viewer == null || viewer.Slot == ownerSlot) continue;
-                info.TransmitEntities.Remove(disguise.Pawn.Index);
+                var (info, viewer) = list[j];
+                if (viewer is not { IsValid: true } || viewer.Slot == ownerSlot) continue;
+                // A dead player still needs the target pawn for the spectator camera.
+                if (!viewer.PawnIsAlive && viewer.Pawn.Value?.ObserverServices?.ObserverTarget.Raw == disguise.Pawn.EntityHandle.Raw)
+                    continue;
+                info.TransmitEntities.Remove(pawnIndex);
                 for (int i = 0; i < count; ++i) info.TransmitEntities.Remove(carried[i]);
             }
         }
@@ -187,6 +195,8 @@ public sealed class TrashCan : ISkill
     private static void Stop(uint key)
     {
         if (!Active.Remove(key, out var disguise)) return;
+        if (Active.Count == 0)
+            jRandomSkills.Instance.RemoveListener<Listeners.OnPlayerButtonsChanged>(OnButtonsChanged);
         if (disguise.Prop.IsValid) EntityManager.DestroyEntity(disguise.Prop.Index);
         if (disguise.Pawn.IsValid)
         {

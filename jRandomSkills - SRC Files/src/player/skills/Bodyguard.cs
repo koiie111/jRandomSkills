@@ -20,8 +20,6 @@ public sealed class Bodyguard : ISkill
     private static readonly HashSet<uint> Used = [];
     private static readonly List<uint> Expired = [];
 
-    internal static bool HasBonds => Bonds.Count > 0;
-
     public static void LoadSkill() => SkillPackPlayers.Register(Skill);
 
     public static void UseSkill(CCSPlayerController player)
@@ -46,16 +44,16 @@ public sealed class Bodyguard : ISkill
         foreach (var (key, bond) in Bonds)
         {
             var ally = PlayerManager.GetController(key);
-            var guard = Resolve(bond, ally);
-            if (guard == null)
+            if (Resolve(bond, ally) is not { } pair)
             {
                 Expired.Add(key);
                 continue;
             }
 
-            if (bond.Link is { IsValid: true } link && guard.AbsOrigin is { } start &&
-                ally?.PlayerPawn.Value?.AbsOrigin is { } end)
+            if (bond.Link is { IsValid: true } link)
             {
+                var start = pair.Start;
+                var end = pair.End;
                 if (link.AbsOrigin is not { } linkStart || linkStart.X != start.X ||
                     linkStart.Y != start.Y || linkStart.Z != start.Z + 42)
                     link.Teleport(Chest(start));
@@ -71,16 +69,17 @@ public sealed class Bodyguard : ISkill
         Expired.Clear();
     }
 
-    internal static void SplitHit(CBaseEntity victim, CTakeDamageInfo info)
+    public static void OnTakeDamage(CBaseEntity victim, CTakeDamageInfo info)
     {
         if (Bonds.Count == 0 || info.Damage < 2 || !float.IsFinite(info.Damage) ||
             SkillPackPlayers.Controller(victim) is not { } ally ||
             !Bonds.TryGetValue(ally.Key(), out var bond) ||
+            victim.EntityHandle.Raw != bond.AllyPawn ||
             SkillPackPlayers.Controller(info.Attacker.Value) is not { } attacker ||
             attacker.Team == ally.Team || info.Ability.Value is not { IsValid: true } weapon ||
             !weapon.DesignerName.StartsWith("weapon_", StringComparison.Ordinal)) return;
 
-        if (Resolve(bond, ally) is not { } guard)
+        if (Resolve(bond, ally) is not { } pair)
         {
             EndBond(ally.Key());
             return;
@@ -88,11 +87,13 @@ public sealed class Bodyguard : ISkill
 
         // The entity pre-hook sees weapon damage before the engine applies standard armor.
         // Split the expected HP loss, then convert the ally's share back to a weapon hit.
+        var guard = pair.Guard;
+        var pawn = pair.Ally;
         float rawDamage = info.Damage;
         int armor = 0;
         float armorRatio = 1;
         if ((info.BitsDamageType & DamageTypes_t.DMG_BULLET) != 0 &&
-            ally.PlayerPawn.Value is { IsValid: true, ArmorValue: > 0 } pawn &&
+            pawn.ArmorValue > 0 &&
             IsArmoredHit(pawn, info.HitGroupId) &&
             weapon.As<CCSWeaponBase>().VData is { } data)
         {
@@ -103,16 +104,18 @@ public sealed class Bodyguard : ISkill
         float healthDamage = Math.Max(rawDamage * armorRatio, rawDamage - 2f * armor);
         int amount = TransferAmount(healthDamage, bond.Remaining, guard.Health);
         if (amount <= 0) return;
-        bond.Remaining -= amount;
-        if (bond.Remaining == 0 || amount == guard.Health) EndBond(ally.Key());
 
-        // The helper applies HP damage without reentering the current damage hook.
-        // On a lethal transfer it queues the existing native kill attribution path.
+        // TakeHealth returns false both on refusal and on a lethal transfer.
+        // Never discount the ally's hit if the guard didn't take it.
+        if (!SkillUtils.TakeHealth(guard, amount, attacker, KillfeedIconsExtensions.FromWeaponName(weapon.DesignerName)) &&
+            guard.Health > 0) return;
+        bond.Remaining -= amount;
+        if (bond.Remaining == 0 || guard.Health <= 0) EndBond(ally.Key());
+
         float remaining = healthDamage - amount;
         info.Damage = armor > 0
             ? Math.Min(MathF.BitIncrement(remaining / armorRatio), remaining + 2f * armor)
             : remaining;
-        SkillUtils.TakeHealth(guard, amount, attacker, KillfeedIconsExtensions.FromWeaponName(weapon.DesignerName));
     }
 
     private static bool IsArmoredHit(CCSPlayerPawn pawn, HitGroup_t group) => group switch
@@ -126,7 +129,8 @@ public sealed class Bodyguard : ISkill
     internal static int TransferAmount(float damage, int budget, int health) =>
         (int)MathF.Min(MathF.Floor(damage / 2), Math.Min(budget, health));
 
-    private static CCSPlayerPawn? Resolve(Bond bond, CCSPlayerController? ally)
+    private static (CCSPlayerPawn Guard, CCSPlayerPawn Ally, Vector Start, Vector End)? Resolve(
+        Bond bond, CCSPlayerController? ally)
     {
         if (bond.Until <= Server.CurrentTime || SkillPackPlayers.LivePawn(ally) is not { AbsOrigin: { } target } pawn ||
             pawn.EntityHandle.Raw != bond.AllyPawn) return null;
@@ -134,7 +138,7 @@ public sealed class Bodyguard : ISkill
         if (controller?.Team != ally!.Team || SkillPackPlayers.LivePawn(controller) is not { AbsOrigin: { } origin } guard ||
             guard.EntityHandle.Raw != bond.GuardPawn || guard.Health <= 0 ||
             GameplayAim.DistanceSquared(origin, target.X, target.Y, target.Z) > bond.RangeSquared) return null;
-        return guard;
+        return (guard, pawn, origin, target);
     }
 
     public static void DisableSkill(CCSPlayerController player) => Stop(player.Key());

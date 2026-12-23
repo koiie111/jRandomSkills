@@ -22,9 +22,9 @@ public sealed class FalseCountdown : ISkill
     {
         uint key = player.Key();
         if (Used.Contains(key) || SkillPackPlayers.LivePawn(player) is not { AbsOrigin: { } origin }) return;
-        float range = Math.Clamp(SkillsInfo.GetValue<float>(Skill, "Range"), 32, 1200);
+        GameplayEntities.EnsureInitialized();
         CPlantedC4? planted = null;
-        foreach (var bomb in Utilities.FindAllEntitiesByDesignerName<CPlantedC4>("planted_c4"))
+        foreach (var bomb in GameplayEntities.Bombs)
         {
             if (bomb is not { IsValid: true, BombTicking: true, BombDefused: false }) continue;
             planted = bomb;
@@ -33,16 +33,17 @@ public sealed class FalseCountdown : ISkill
 
         if (player.Team == CsTeam.CounterTerrorist)
         {
+            if (planted?.AbsOrigin is not { } target) return;
             float defuseRange = Math.Clamp(SkillsInfo.GetValue<float>(Skill, "DefuseRange"), 32, 500);
-            if (planted?.AbsOrigin is not { } target ||
-                GameplayAim.DistanceSquared(origin, target.X, target.Y, target.Z) > defuseRange * defuseRange) return;
+            if (GameplayAim.DistanceSquared(origin, target.X, target.Y, target.Z) > defuseRange * defuseRange) return;
             planted.EmitSound("c4.disarmstart");
             Used.Add(key);
             return;
         }
 
-        if (player.Team != CsTeam.Terrorist || planted != null ||
-            GameplayAim.Trace(player, range) is not { DidHit: true, IsAllSolid: false } hit ||
+        if (player.Team != CsTeam.Terrorist || planted != null || GameplayEntities.Sites.Count == 0) return;
+        float range = Math.Clamp(SkillsInfo.GetValue<float>(Skill, "Range"), 32, 1200);
+        if (GameplayAim.Trace(player, range) is not { DidHit: true, IsAllSolid: false } hit ||
             !InsideSite(hit.EndPosX, hit.EndPosY, hit.EndPosZ + 3)) return;
 
         if (GameplayAim.SpawnMarker(key, Model, new Vector(hit.EndPosX, hit.EndPosY, hit.EndPosZ + 3),
@@ -54,7 +55,7 @@ public sealed class FalseCountdown : ISkill
 
     private static bool InsideSite(float x, float y, float z)
     {
-        foreach (var site in Utilities.FindAllEntitiesByDesignerName<CBombTarget>("func_bomb_target"))
+        foreach (var site in GameplayEntities.Sites)
         {
             if (!site.IsValid || site.AbsOrigin is not { } center) continue;
             var collision = site.Collision;
