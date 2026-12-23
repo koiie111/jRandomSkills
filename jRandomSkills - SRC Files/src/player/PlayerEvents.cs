@@ -415,27 +415,34 @@ namespace src.player
                 {
                     var skill = handler.Skill;
                     if (freeze && _freezeDisabledSkills.Contains(skill)) continue;
-                    try
-                    {
-                        long start = PerfLog.Start();
-                        handler.Invoke();
-                        PerfLog.Sample(handler.Label, start, 30.0, 1.0);
-                    }
-                    catch (Exception ex)
-                    {
-                        // Without this one throwing skill cancels every later skill's tick, every frame.
-                        // Logged once per skill per round; at 64 ticks a repeat would flood the console.
-                        if (tickFailuresLogged.Add(skill))
-                        {
-                            var inner = ex.InnerException ?? ex;
-                            string where = inner.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains(" in "))?.Trim() ?? "";
-                            Server.PrintToConsole($"[jRandomSkills] {skill}.OnTick failed: {inner.Message} {where}");
-                            Debug.WriteToDebug($"{skill}.OnTick failed: {inner.Message} {where}", DebugCategory.Core);
-                        }
-                    }
+                    InvokeTick(handler);
                 }
+                // Marks can outlive the last player holding Black Box.
+                if (BlackBox.HasMarks) InvokeTick(blackBoxTick);
             }
             PerfLog.Sample("OnTick(skills)", perfStart);
+        }
+
+        private static readonly SkillCallback<Action> blackBoxTick =
+            new(Skills.BlackBox, BlackBox.RefreshMarks, "SkillAction BlackBox.RefreshMarks");
+
+        private static void InvokeTick(in SkillCallback<Action> handler)
+        {
+            try
+            {
+                long start = PerfLog.Start();
+                handler.Invoke();
+                PerfLog.Sample(handler.Label, start, 30.0, 1.0);
+            }
+            catch (Exception ex)
+            {
+                // Isolate failures and log once per skill per round to avoid flooding the console.
+                if (!tickFailuresLogged.Add(handler.Skill)) return;
+                var inner = ex.InnerException ?? ex;
+                string where = inner.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains(" in "))?.Trim() ?? "";
+                Server.PrintToConsole($"[jRandomSkills] {handler.Skill}.OnTick failed: {inner.Message} {where}");
+                Debug.WriteToDebug($"{handler.Skill}.OnTick failed: {inner.Message} {where}", DebugCategory.Core);
+            }
         }
 
         public static void RegisterConnectedPlayers()

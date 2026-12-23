@@ -244,6 +244,7 @@ namespace src.player
                 Fortnite.skillInThisRound = false;
                 SkillUtils.ClearHealthBeforeHit();
                 PlayerManager.ResetBombCache();
+                GameplayEntities.Clear();
 
                 EntityManager.SuppressKills = true;
                 try
@@ -286,6 +287,7 @@ namespace src.player
             summaryRoundStarted = false;
 
             Illiterate.Disable();
+            BlackBox.NewRound();
             foreach (var handler in roundEndCallbacks.Active())
             {
                 try

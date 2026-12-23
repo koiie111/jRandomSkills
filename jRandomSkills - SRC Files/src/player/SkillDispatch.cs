@@ -62,7 +62,13 @@ namespace src.player
             {
                 if (order == CallbackOrder.Transmit) return IncludingDrawing;
                 if (order == CallbackOrder.Damage)
-                    return Active.OrderBy(skill => skill is Skills.SecondLife or Skills.Phoenix or Skills.ReZombie).ToArray();
+                    // Apply modifiers first, split the hit, then test the remaining damage for revives.
+                    return Active.OrderBy(skill => skill switch
+                    {
+                        Skills.Bodyguard => 1,
+                        Skills.SecondLife or Skills.Phoenix or Skills.ReZombie => 2,
+                        _ => 0
+                    }).ToArray();
                 if (order != CallbackOrder.Tick) return Active;
 
                 var tickOrder = (Skills[])Active.Clone();

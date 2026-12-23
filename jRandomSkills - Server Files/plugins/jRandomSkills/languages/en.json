@@ -575,5 +575,17 @@
   "guidedbullet_armed": "Guided bullet armed. Press fire.",
   "guidedbullet_busy": "Two guided bullets are already in flight. Release fire and try again.",
   "hotpotato_mark": "You're holding the hot potato! Hit an enemy to pass it on.",
-  "boobytrappedgun_armed": "Gun rigged. Drop it to set the trap."
+  "boobytrappedgun_armed": "Gun rigged. Drop it to set the trap.",
+  "trampoline": "Trampoline",
+  "trampoline_desc": "Aim at the floor and press [css_useSkill]. Anyone who jumps off the pad gets a boost. The pad lasts 8 seconds.",
+  "falsecountdown": "False Countdown",
+  "falsecountdown_desc": "Press [css_useSkill] to fake a plant at the bombsite you aim at as T, or to fake the start of a defuse near planted C4 as CT. Once per round.",
+  "blackbox": "Black Box",
+  "blackbox_desc": "When an enemy kills you, teammates can track your killer on the radar for 5 seconds.",
+  "bodyguard": "Bodyguard",
+  "bodyguard_desc": "Aim at a teammate and press [css_useSkill]. For 4 seconds you take half their damage from hits, up to 35 HP. Stay close to keep the link.",
+  "garbagetruck": "Garbage Truck",
+  "garbagetruck_desc": "Press [css_useSkill] to drag dropped guns for 5 seconds. Press again to let go.",
+  "trashcan": "I’m a Trash Can",
+  "trashcan_desc": "Press [css_useSkill] to disguise yourself as a trash can and move slowly for up to 6 seconds. Other players can kick you out with E."
 }

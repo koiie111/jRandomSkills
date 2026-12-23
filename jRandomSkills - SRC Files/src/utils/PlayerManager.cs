@@ -2,6 +2,7 @@ using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Modules.Utils;
 using System.Collections.Concurrent;
 using src.player;
+using src.player.skills;
 using CounterStrikeSharp.API.Core;
 
 namespace src.utils
@@ -148,8 +149,9 @@ namespace src.utils
 
         public static void NoteSpawnedEntity(CEntityInstance entity)
         {
-            if (entity.DesignerName != "weapon_c4") return;
-            cachedBomb = new CC4(entity.Handle);
+            var name = entity.DesignerName;
+            if (name == "weapon_c4") cachedBomb = new CC4(entity.Handle);
+            GameplayEntities.NoteSpawn(entity, name);
         }
 
         public static void ResetBombCache()

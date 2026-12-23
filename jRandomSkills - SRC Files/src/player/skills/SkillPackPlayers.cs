@@ -7,6 +7,10 @@ namespace src.player.skills;
 
 internal static class SkillPackPlayers
 {
+    internal static bool IsCurrentLivePawn(CCSPlayerController player, CCSPlayerPawn pawn) =>
+        player.IsValid && player.PawnIsAlive && pawn.IsValid && pawn.LifeState == 0 &&
+        player.PlayerPawn.Raw == pawn.EntityHandle.Raw;
+
     internal static CCSPlayerPawn? LivePawn(CCSPlayerController? player) =>
         player is { IsValid: true, PawnIsAlive: true } &&
         player.PlayerPawn.Value is { IsValid: true, LifeState: 0 } pawn ? pawn : null;
@@ -38,6 +42,12 @@ internal static class SkillPackPlayers
         FalseFootsteps.NewRound();
         BoobyTrappedGun.NewRound();
         FieldDressing.NewRound();
+        Trampoline.NewRound();
+        FalseCountdown.NewRound();
+        BlackBox.NewRound();
+        Bodyguard.NewRound();
+        GarbageTruck.NewRound();
+        TrashCan.NewRound();
     }
 
     internal static void Register(Skills skill) =>
