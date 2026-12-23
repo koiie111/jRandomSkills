@@ -59,16 +59,42 @@ public sealed class Bodyguard : ISkill
             return;
         }
 
-        int amount = TransferAmount(info.Damage, bond.Remaining, guard.Health);
+        // The entity pre-hook sees weapon damage before the engine applies standard armor.
+        // Split the expected HP loss, then convert the ally's share back to a weapon hit.
+        float rawDamage = info.Damage;
+        int armor = 0;
+        float armorRatio = 1;
+        if ((info.BitsDamageType & DamageTypes_t.DMG_BULLET) != 0 &&
+            ally.PlayerPawn.Value is { IsValid: true, ArmorValue: > 0 } pawn &&
+            IsArmoredHit(pawn, info.HitGroupId) &&
+            weapon.As<CCSWeaponBase>().VData is { } data)
+        {
+            armor = pawn.ArmorValue;
+            armorRatio = Math.Clamp(data.ArmorRatio * .5f, .01f, 1f);
+        }
+
+        float healthDamage = Math.Max(rawDamage * armorRatio, rawDamage - 2f * armor);
+        int amount = TransferAmount(healthDamage, bond.Remaining, guard.Health);
         if (amount <= 0) return;
         bond.Remaining -= amount;
         if (bond.Remaining == 0 || amount == guard.Health) Bonds.Remove(ally.Key());
 
         // The helper applies HP damage without reentering the current damage hook.
         // On a lethal transfer it queues the existing native kill attribution path.
-        info.Damage -= amount;
+        float remaining = healthDamage - amount;
+        info.Damage = armor > 0
+            ? Math.Min(MathF.BitIncrement(remaining / armorRatio), remaining + 2f * armor)
+            : remaining;
         SkillUtils.TakeHealth(guard, amount, attacker, KillfeedIconsExtensions.FromWeaponName(weapon.DesignerName));
     }
+
+    private static bool IsArmoredHit(CCSPlayerPawn pawn, HitGroup_t group) => group switch
+    {
+        HitGroup_t.HITGROUP_HEAD => pawn.ItemServices?.As<CCSPlayer_ItemServices>().HasHelmet == true,
+        HitGroup_t.HITGROUP_GENERIC or HitGroup_t.HITGROUP_CHEST or HitGroup_t.HITGROUP_STOMACH or
+            HitGroup_t.HITGROUP_LEFTARM or HitGroup_t.HITGROUP_RIGHTARM => true,
+        _ => false
+    };
 
     internal static int TransferAmount(float damage, int budget, int health) =>
         (int)MathF.Min(MathF.Floor(damage / 2), Math.Min(budget, health));
