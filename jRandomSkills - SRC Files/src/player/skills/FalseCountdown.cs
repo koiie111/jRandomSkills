@@ -47,8 +47,8 @@ public sealed class FalseCountdown : ISkill
 
         if (GameplayAim.SpawnMarker(key, Model, new Vector(hit.EndPosX, hit.EndPosY, hit.EndPosZ + 3),
                 Color.Transparent) is not { } emitter) return;
-        emitter.EmitSound("c4.click");
-        EntityManager.DestroyEntity(emitter.Index, 1f, hideFromTransmit: false);
+        emitter.EmitSound("c4.initiate");
+        EntityManager.DestroyEntity(emitter.Index, 2f, hideFromTransmit: false);
         Used.Add(key);
     }
 

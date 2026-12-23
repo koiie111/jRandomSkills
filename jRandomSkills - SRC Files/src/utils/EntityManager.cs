@@ -269,7 +269,7 @@ namespace src.utils
             return CreateTrackedDynamicProp(ownerKey, "prop_dynamic_override");
         }
 
-        internal static void MakeNonSolid(CDynamicProp prop)
+        internal static void MakeNonSolid(CBaseModelEntity prop)
         {
             var collision = prop.Collision;
             if (collision == null) return;

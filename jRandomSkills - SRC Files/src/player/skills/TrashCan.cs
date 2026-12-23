@@ -10,11 +10,11 @@ public sealed class TrashCan : ISkill
 {
     private const Skills Skill = Skills.TrashCan;
     private const string Model = "models/props/cs_office/trash_can.vmdl";
-    private sealed class Disguise(CCSPlayerController owner, CCSPlayerPawn pawn, CDynamicProp prop, float speed, float kickDistance, float rattleDistance)
+    private sealed class Disguise(CCSPlayerController owner, CCSPlayerPawn pawn, CPhysicsPropMultiplayer prop, float speed, float kickDistance, float rattleDistance)
     {
         public readonly CCSPlayerController Owner = owner;
         public readonly CCSPlayerPawn Pawn = pawn;
-        public readonly CDynamicProp Prop = prop;
+        public readonly CPhysicsPropMultiplayer Prop = prop;
         public readonly Color Render = pawn.Render;
         public readonly float SpeedBefore = pawn.VelocityModifier;
         public readonly float Speed = speed;
@@ -26,12 +26,12 @@ public sealed class TrashCan : ISkill
     private static readonly Dictionary<uint, Disguise> Active = [];
     private static readonly Dictionary<uint, float> ReadyAt = [];
     private static readonly List<uint> StopKeys = [];
-    private static readonly Dictionary<uint, bool> UseHeld = [];
 
     public static void LoadSkill()
     {
         SkillPackPlayers.Register(Skill);
         jRandomSkills.Instance.AddToManifest(Model);
+        jRandomSkills.Instance.RegisterListener<Listeners.OnPlayerButtonsChanged>(OnButtonsChanged);
     }
 
     public static void UseSkill(CCSPlayerController player)
@@ -40,7 +40,7 @@ public sealed class TrashCan : ISkill
         float now = Server.CurrentTime;
         if (Active.ContainsKey(key) || ReadyAt.GetValueOrDefault(key) > now ||
             SkillPackPlayers.LivePawn(player) is not { AbsOrigin: { } pos } pawn ||
-            GameplayAim.SpawnMarker(key, Model, pos, Color.White) is not { } prop) return;
+            SpawnUrn(key, pos) is not { } prop) return;
 
         var disguise = new Disguise(player, pawn, prop,
             Math.Clamp(SkillsInfo.GetValue<float>(Skill, "SpeedFactor"), .15f, .8f),
@@ -54,12 +54,23 @@ public sealed class TrashCan : ISkill
         Active.Add(key, disguise);
         ReadyAt[key] = now + Math.Clamp(SkillsInfo.GetValue<float>(Skill, "Cooldown"), 6, 120);
         RefreshSpeed(disguise);
-        // Snapshot currently held keys so activation never turns an existing hold into a kick.
-        if (Active.Count == 1)
+    }
+
+    private static CPhysicsPropMultiplayer? SpawnUrn(uint owner, Vector position)
+    {
+        if (EntityManager.CreateTrackedPhysicsProp(owner) is not { IsValid: true } prop) return null;
+        using (var keys = new CEntityKeyValues())
         {
-            foreach (var viewer in PlayerManager.GetTickPlayers())
-                if (viewer is { IsValid: true }) UseHeld[viewer.Key()] = (viewer.Buttons & PlayerButtons.Use) != 0;
+            keys.SetString("model", Model);
+            keys.SetVector("origin", position);
+            prop.DispatchSpawn(keys);
         }
+        if (!prop.IsValid) return null;
+        prop.AcceptInput("DisableMotion");
+        prop.AcceptInput("DisableCollision");
+        EntityManager.MakeNonSolid(prop);
+        prop.TakesDamage = false;
+        return prop;
     }
 
     public static void OnTick()
@@ -90,25 +101,50 @@ public sealed class TrashCan : ISkill
         }
         foreach (var key in StopKeys) Stop(key);
         StopKeys.Clear();
-        if (Active.Count == 0) return;
+    }
 
-        foreach (var player in PlayerManager.GetTickPlayers())
+    private static void OnButtonsChanged(CCSPlayerController viewer, PlayerButtons pressed, PlayerButtons _)
+    {
+        if (Active.Count == 0 || (pressed & PlayerButtons.Use) == 0 ||
+            PlayerManager.GetPlayerEvent(viewer) is not { IsValid: true } player ||
+            SkillPackPlayers.LivePawn(player) is not { AbsOrigin: { } origin } pawn) return;
+
+        var start = new Vector(origin.X, origin.Y, origin.Z + pawn.ViewOffset.Z);
+        var direction = SkillUtils.GetForwardVector(pawn.EyeAngles);
+        uint playerKey = player.Key();
+        uint? target = null;
+        float nearest = float.PositiveInfinity;
+        foreach (var (key, disguise) in Active)
         {
-            if (player is not { IsValid: true, PawnIsAlive: true }) continue;
-            uint key = player.Key();
-            bool pressed = (player.Buttons & PlayerButtons.Use) != 0;
-            bool wasPressed = UseHeld.GetValueOrDefault(key);
-            if (wasPressed != pressed) UseHeld[key] = pressed;
-            if (!pressed || wasPressed) continue;
-            if (GameplayAim.Trace(player, 160) is not { DidHit: true, IsAllSolid: false } hit ||
-                GameplayAim.HitPlayer(hit) is not { } target || target.Key() == key ||
-                !Active.TryGetValue(target.Key(), out var disguise) || hit.Distance > disguise.KickDistance ||
-                disguise.Prop.AbsOrigin is not { } position ||
-                hit.EndPosZ < position.Z || hit.EndPosZ > position.Z + Math.Max(32, disguise.Prop.Collision.Maxs.Z)) continue;
-            StopKeys.Add(target.Key());
+            if (key == playerKey || !disguise.Prop.IsValid || disguise.Prop.AbsOrigin is not { } center) continue;
+            var collision = disguise.Prop.Collision;
+            var mins = collision.Mins;
+            var maxs = collision.Maxs;
+            float enter = 0;
+            float exit = Math.Min(nearest, disguise.KickDistance);
+            if (!IntersectAxis(start.X, direction.X, center.X + mins.X, center.X + maxs.X, ref enter, ref exit) ||
+                !IntersectAxis(start.Y, direction.Y, center.Y + mins.Y, center.Y + maxs.Y, ref enter, ref exit) ||
+                !IntersectAxis(start.Z, direction.Z, center.Z + mins.Z, center.Z + maxs.Z, ref enter, ref exit)) continue;
+            target = key;
+            nearest = enter;
         }
-        foreach (var key in StopKeys) Stop(key);
-        StopKeys.Clear();
+
+        if (target is not { } targetKey) return;
+        // The visual prop has no solid collision. Trace to its visible bounds before revealing it.
+        if (GameplayAim.Trace(player, nearest + .5f) is not { IsAllSolid: false } trace ||
+            (trace.DidHit && GameplayAim.HitPlayer(trace)?.Key() != targetKey)) return;
+        Stop(targetKey);
+    }
+
+    private static bool IntersectAxis(float eye, float direction, float min, float max, ref float enter, ref float exit)
+    {
+        if (MathF.Abs(direction) < .0001f) return eye >= min && eye <= max;
+        float near = (min - eye) / direction;
+        float far = (max - eye) / direction;
+        if (near > far) (near, far) = (far, near);
+        enter = Math.Max(enter, near);
+        exit = Math.Min(exit, far);
+        return enter <= exit;
     }
 
     private static void RefreshSpeed(Disguise disguise)
@@ -121,16 +157,29 @@ public sealed class TrashCan : ISkill
     public static void CheckTransmit(CCheckTransmitInfoList list)
     {
         if (Active.Count == 0) return;
+        Span<uint> carried = stackalloc uint[32];
         foreach (var disguise in Active.Values)
         {
             if (!disguise.Pawn.IsValid || !disguise.Owner.IsValid) continue;
-            var weapon = disguise.Pawn.WeaponServices?.ActiveWeapon.Value;
+            int count = 0;
+            if (disguise.Pawn.WeaponServices is { } weapons)
+            {
+                if (weapons.ActiveWeapon.Value is { IsValid: true } activeWeapon)
+                    carried[count++] = activeWeapon.Index;
+                foreach (var handle in weapons.MyWeapons)
+                {
+                    if (count == carried.Length) break;
+                    if (handle.Value is { IsValid: true } weapon && !carried[..count].Contains(weapon.Index))
+                        carried[count++] = weapon.Index;
+                }
+            }
+
             int ownerSlot = disguise.Owner.Slot;
             foreach (var (info, viewer) in list)
             {
                 if (viewer == null || viewer.Slot == ownerSlot) continue;
-                info.TransmitEntities.Remove(disguise.Pawn);
-                if (weapon is { IsValid: true }) info.TransmitEntities.Remove(weapon);
+                info.TransmitEntities.Remove(disguise.Pawn.Index);
+                for (int i = 0; i < count; ++i) info.TransmitEntities.Remove(carried[i]);
             }
         }
     }
@@ -152,14 +201,12 @@ public sealed class TrashCan : ISkill
                 Utilities.SetStateChanged(disguise.Pawn, "CCSPlayerPawn", "m_flVelocityModifier");
             }
         }
-        if (Active.Count == 0) UseHeld.Clear();
     }
 
     public static void DisableSkill(CCSPlayerController player) => Stop(player.Key());
     public static void PlayerDisconnect(uint key)
     {
         Stop(key);
-        UseHeld.Remove(key);
         ReadyAt.Remove(key);
     }
     public static void NewRound()
@@ -168,7 +215,6 @@ public sealed class TrashCan : ISkill
         foreach (var key in StopKeys) Stop(key);
         StopKeys.Clear();
         ReadyAt.Clear();
-        UseHeld.Clear();
     }
     public static void RoundEnd() => NewRound();
 

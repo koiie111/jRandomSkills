@@ -3,6 +3,7 @@ using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Utils;
 using src.utils;
 using jRandomSkills.src.utils;
+using System.Drawing;
 
 namespace src.player.skills;
 
@@ -12,6 +13,7 @@ public sealed class Bodyguard : ISkill
     private sealed record Bond(uint Guard, uint GuardPawn, uint AllyPawn, float Until, float RangeSquared)
     {
         public int Remaining = 35;
+        public CBeam? Link;
     }
 
     private static readonly Dictionary<uint, Bond> Bonds = [];
@@ -31,7 +33,10 @@ public sealed class Bodyguard : ISkill
             GameplayAim.HitPlayer(hit) is not { } ally || ally.Team != player.Team || ally.Key() == key ||
             Bonds.ContainsKey(ally.Key()) || SkillPackPlayers.LivePawn(ally) is not { } protectedPawn) return;
         float distance = Math.Clamp(SkillsInfo.GetValue<float>(Skill, "BreakRange"), range, 3000);
-        Bonds.Add(ally.Key(), new(key, guard.EntityHandle.Raw, protectedPawn.EntityHandle.Raw, Server.CurrentTime + 4, distance * distance));
+        var bond = new Bond(key, guard.EntityHandle.Raw, protectedPawn.EntityHandle.Raw, Server.CurrentTime + 4, distance * distance);
+        if (guard.AbsOrigin is { } start && protectedPawn.AbsOrigin is { } end)
+            bond.Link = EntityManager.CreateTrackedBeam(key, Chest(start), Chest(end), Color.FromArgb(110, 150, 210, 230));
+        Bonds.Add(ally.Key(), bond);
         Used.Add(key);
     }
 
@@ -39,8 +44,30 @@ public sealed class Bodyguard : ISkill
     {
         if (Bonds.Count == 0 || Server.TickCount % 4 != 0) return;
         foreach (var (key, bond) in Bonds)
-            if (Resolve(bond, PlayerManager.GetController(key)) == null) Expired.Add(key);
-        foreach (var key in Expired) Bonds.Remove(key);
+        {
+            var ally = PlayerManager.GetController(key);
+            var guard = Resolve(bond, ally);
+            if (guard == null)
+            {
+                Expired.Add(key);
+                continue;
+            }
+
+            if (bond.Link is { IsValid: true } link && guard.AbsOrigin is { } start &&
+                ally?.PlayerPawn.Value?.AbsOrigin is { } end)
+            {
+                if (link.AbsOrigin is not { } linkStart || linkStart.X != start.X ||
+                    linkStart.Y != start.Y || linkStart.Z != start.Z + 42)
+                    link.Teleport(Chest(start));
+                var linkEnd = link.EndPos;
+                if (linkEnd.X == end.X && linkEnd.Y == end.Y && linkEnd.Z == end.Z + 42) continue;
+                linkEnd.X = end.X;
+                linkEnd.Y = end.Y;
+                linkEnd.Z = end.Z + 42;
+                Utilities.SetStateChanged(link, "CBeam", "m_vecEndPos");
+            }
+        }
+        foreach (var key in Expired) EndBond(key);
         Expired.Clear();
     }
 
@@ -55,7 +82,7 @@ public sealed class Bodyguard : ISkill
 
         if (Resolve(bond, ally) is not { } guard)
         {
-            Bonds.Remove(ally.Key());
+            EndBond(ally.Key());
             return;
         }
 
@@ -77,7 +104,7 @@ public sealed class Bodyguard : ISkill
         int amount = TransferAmount(healthDamage, bond.Remaining, guard.Health);
         if (amount <= 0) return;
         bond.Remaining -= amount;
-        if (bond.Remaining == 0 || amount == guard.Health) Bonds.Remove(ally.Key());
+        if (bond.Remaining == 0 || amount == guard.Health) EndBond(ally.Key());
 
         // The helper applies HP damage without reentering the current damage hook.
         // On a lethal transfer it queues the existing native kill attribution path.
@@ -116,16 +143,26 @@ public sealed class Bodyguard : ISkill
         Stop(key);
         Used.Remove(key);
     }
+    private static Vector Chest(Vector origin) => new(origin.X, origin.Y, origin.Z + 42);
+
+    private static void EndBond(uint ally)
+    {
+        if (Bonds.Remove(ally, out var bond) && bond.Link is { IsValid: true } link)
+            EntityManager.DestroyBeam(link.Index);
+    }
+
     private static void Stop(uint key)
     {
-        Bonds.Remove(key);
+        EndBond(key);
         foreach (var (ally, bond) in Bonds)
             if (bond.Guard == key) Expired.Add(ally);
-        foreach (var ally in Expired) Bonds.Remove(ally);
+        foreach (var ally in Expired) EndBond(ally);
         Expired.Clear();
     }
     public static void NewRound()
     {
+        foreach (var bond in Bonds.Values)
+            if (bond.Link is { IsValid: true } link) EntityManager.DestroyBeam(link.Index);
         Bonds.Clear();
         Used.Clear();
         Expired.Clear();
