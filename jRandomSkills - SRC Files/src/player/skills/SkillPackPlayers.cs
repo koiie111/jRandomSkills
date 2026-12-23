@@ -38,6 +38,12 @@ internal static class SkillPackPlayers
         FalseFootsteps.NewRound();
         BoobyTrappedGun.NewRound();
         FieldDressing.NewRound();
+        Trampoline.NewRound();
+        FalseCountdown.NewRound();
+        BlackBox.NewRound();
+        Bodyguard.NewRound();
+        GarbageTruck.NewRound();
+        TrashCan.NewRound();
     }
 
     internal static void Register(Skills skill) =>

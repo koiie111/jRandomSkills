@@ -435,6 +435,7 @@ namespace src.player
                     }
                 }
             }
+            BlackBox.RefreshMarks();
             PerfLog.Sample("OnTick(skills)", perfStart);
         }
 

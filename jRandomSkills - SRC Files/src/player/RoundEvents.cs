@@ -286,6 +286,7 @@ namespace src.player
             summaryRoundStarted = false;
 
             Illiterate.Disable();
+            BlackBox.NewRound();
             foreach (var handler in roundEndCallbacks.Active())
             {
                 try

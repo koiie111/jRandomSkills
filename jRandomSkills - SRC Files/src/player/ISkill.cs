@@ -227,4 +227,10 @@ public enum Skills
     FieldDressing,
     BoobyTrappedGun,
     AirPause,
+    Trampoline,
+    FalseCountdown,
+    BlackBox,
+    Bodyguard,
+    GarbageTruck,
+    TrashCan,
 }

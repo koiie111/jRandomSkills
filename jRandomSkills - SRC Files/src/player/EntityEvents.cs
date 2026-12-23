@@ -93,8 +93,17 @@ namespace src.player
                 SkillUtils.TrackHealthBeforeHit(entity, info);
 
                 bool debug = Config.DebugEnabled(DebugCategory.Damage);
+                bool splitHit = Bodyguard.HasBonds;
                 foreach (var handler in onTakeDamageCallbacks.Active())
+                {
+                    if (splitHit && handler.Skill is Skills.SecondLife or Skills.Phoenix or Skills.ReZombie)
+                    {
+                        Bodyguard.SplitHit(entity, info);
+                        splitHit = false;
+                    }
                     InvokeDamage(handler, entity, info, debug);
+                }
+                if (splitHit) Bodyguard.SplitHit(entity, info);
 
                 if (Fortnite.skillInThisRound == true && !GetActiveSkills().Active.Contains(Skills.Fortnite))
                 {
