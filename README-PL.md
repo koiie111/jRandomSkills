@@ -336,7 +336,7 @@ Wszystkie sypermoce można dostosować w pliku **`config.cfg`** / **`skillsInfo.
 
         "LanguageSystem": {
             "DefaultLangCode": "en",     // Język domyślny: en, pl, fr, pt-br, zh
-            "DisableGeoLite": false,     // Wyłącz wyszukiwanie języka gracza według geolokalizacji GeoLite2 (MaxMind)
+            "DisableGeoLite": true,     // Wyłącz wyszukiwanie języka gracza według geolokalizacji GeoLite2 (MaxMind)
             "LanguageInfos": [...]       // Ustawienie zmiany języków ISO na tłumaczenia
         },
 

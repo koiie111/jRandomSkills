@@ -336,7 +336,7 @@ All skills can be customized in the **`config.cfg`** / **`skillsInfo.json`** fil
         
         "LanguageSystem": {
             "DefaultLangCode": "en",     // Default language: en, pl, fr, pt-br, zh
-            "DisableGeoLite": false,     // Disable player language search by geolocation GeoLite2 (MaxMind)
+            "DisableGeoLite": true,     // Disable player language search by geolocation GeoLite2 (MaxMind)
             "LanguageInfos": [...]       // Setting to change ISO languages to translations
         },
         
